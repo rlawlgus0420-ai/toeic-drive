@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>토익 드라이브</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a5a3c">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="토익 드라이브">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  운전 중 듣기 전용. 눈은 도로에, 화면은 한 번 흘끗 봐도 읽히게.
+   IDEA   고속도로 방향 표지판: 초록 판, 흰 글씨, 노란 차선.
+   PICTURE 표지판 자체가 지금 나오는 단어. 그 아래 큰 재생 버튼 하나.
+   COLOUR/TYPE 표지판 초록 #0a5a3c, 흰색, 차선 노랑 #ffd21f / Gothic A1 800.
+   LAYOUT 한 화면 세로 한 줄: Day 선택, 표지판, 조작 버튼, 설정. */
+:root{color-scheme:dark;--bg:#0a5a3c;--deep:#06432c;--ink:#fff;--soft:#cfe6da;--line:#ffd21f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.55 "Gothic A1","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip;min-height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 16px 6px}
+h1{margin:0;font-size:18px;font-weight:800}
+#count{font-size:15px;color:var(--soft);white-space:nowrap}
+.days{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 12px;scrollbar-width:none}
+.days button{flex:none;height:44px;padding:0 16px;border-radius:22px;border:2px solid #ffffff55;background:none;color:var(--ink);font:inherit;font-weight:800}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main{flex:1;display:flex;flex-direction:column;gap:14px;padding:0 16px 16px;max-width:720px;width:100%;margin:0 auto}
+#sign{flex:1;min-height:240px;border:4px solid var(--ink);border-radius:22px;background:var(--deep);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px 14px;gap:10px;color:var(--ink);font:inherit;width:100%}
+#en{font-size:clamp(40px,13vw,92px);font-weight:800;line-height:1.05;overflow-wrap:anywhere}
+#ko{font-size:clamp(22px,6.5vw,40px);font-weight:800;color:var(--line);line-height:1.25;text-wrap:balance}
+#hint{font-size:14px;color:var(--soft)}
+.lane{height:6px;border-radius:3px;background:#ffffff22;overflow:hidden}
+.lane i{display:block;height:100%;width:0;background:var(--line);transition:width .3s}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);gap:10px}
+.ctl button,#star{height:76px;border-radius:18px;border:2px solid #ffffff66;background:none;color:var(--ink);font:inherit;font-size:18px;font-weight:800}
+#play{background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:24px}
+#star{height:60px;width:100%}
+#star[aria-pressed=true]{background:var(--line);color:#1c1a00;border-color:var(--line)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--line);outline-offset:2px}
+details{border-top:2px solid #ffffff33;padding-top:8px}
+summary{height:44px;display:flex;align-items:center;font-weight:800;cursor:pointer}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding-bottom:6px}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+select{height:46px;font:inherit;font-size:16px;color:var(--ink);background:var(--deep);border:2px solid #ffffff55;border-radius:10px;padding:0 8px}
+.note{font-size:13px;color:var(--soft);margin:6px 0 0}
+#warn{background:var(--line);color:#1c1a00;padding:10px 16px;font-weight:800}
+#warn:empty{display:none}
+@media(min-width:700px){.opts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.lane i{transition:none}}
+</style>
+</head>
+<body>
+<div id="warn" role="alert"></div>
+<header><h1>토익 드라이브</h1><span id="count"></span></header>
+<nav class="days" id="days" aria-label="Day 선택"></nav>
+<main>
+  <button id="sign" aria-label="화면을 누르면 재생 또는 정지">
+    <span id="en">출발 준비</span>
+    <span id="ko">재생을 누르면 자동으로 이어집니다</span>
+    <span id="hint">표지판을 눌러도 재생 · 정지</span>
+  </button>
+  <div class="lane"><i id="bar"></i></div>
+  <div class="ctl">
+    <button id="prev">이전</button>
+    <button id="play">재생</button>
+    <button id="next">다음</button>
+  </div>
+  <button id="star" aria-pressed="false">모르는 단어로 표시</button>
+  <details>
+    <summary>설정</summary>
+    <div class="opts">
+      <label>영어 속도<select id="rate"><option value="0.7">느리게</option><option value="0.85">조금 느리게</option><option value="1">보통</option></select></label>
+      <label>영어 반복<select id="reps"><option value="1">1번</option><option value="2">2번</option><option value="3">3번</option></select></label>
+      <label>생각할 시간<select id="gap"><option value="1">1초</option><option value="2">2초</option><option value="3">3초</option><option value="5">5초</option></select></label>
+      <label>순서<select id="order"><option value="seq">차례대로</option><option value="rnd">섞어서</option></select></label>
+      <label>범위<select id="scope"><option value="all">Day 전체</option><option value="star">표시한 단어만</option></select></label>
+      <label>Day가 끝나면<select id="after"><option value="loop">같은 Day 반복</option><option value="next">다음 Day로</option></select></label>
+    </div>
+    <p class="note">조작은 출발 전이나 정차 중에만 하세요. 화면이 꺼지거나 다른 앱으로 넘어가면 음성이 멈출 수 있습니다. <span id="wake"></span></p>
+  </details>
+</main>
+<script>
+{
+const RAW=`resume=이력서;applicant=지원자;candidate=후보자;qualification=자격;requirement=요건, 필요조건;recruit=채용하다;hire=고용하다;interview=면접;position=직책, 자리;opening=공석;experience=경력, 경험;reference=추천서;eligible=자격이 있는;proficient=능숙한;expertise=전문 지식;promote=승진시키다;transfer=전근시키다;resign=사임하다;retire=은퇴하다;dismiss=해고하다;appoint=임명하다;nominate=지명하다;colleague=동료;supervisor=상사, 감독자;subordinate=부하 직원;personnel=인사부, 직원들;payroll=급여 명단;wage=임금;benefit=복리후생, 혜택;pension=연금;
+agenda=회의 안건;minutes=회의록;attend=참석하다;postpone=연기하다;reschedule=일정을 다시 잡다;cancel=취소하다;conference=회의, 학회;presentation=발표;proposal=제안서;approve=승인하다;submit=제출하다;deadline=마감 기한;document=문서;memo=회람, 메모;notify=통지하다;announce=발표하다;remind=상기시키다;confirm=확인하다;arrange=준비하다, 마련하다;organize=정리하다, 조직하다;assign=배정하다;delegate=위임하다;collaborate=협력하다;coordinate=조정하다;supervise=감독하다;review=검토하다;revise=수정하다;draft=초안;summary=요약;brief=간단한, 간략히 설명하다;
+contract=계약서;agreement=합의, 계약;negotiate=협상하다;terms=조건;condition=조건, 상태;clause=조항;sign=서명하다;renew=갱신하다;expire=만료되다;terminate=종료하다;valid=유효한;void=무효의;binding=구속력 있는;obligation=의무;comply=준수하다;regulation=규정;policy=정책, 방침;violate=위반하다;penalty=벌금, 처벌;liable=책임이 있는;dispute=분쟁;settle=해결하다;compensate=보상하다;authorize=권한을 부여하다;permit=허가하다, 허가증;prohibit=금지하다;restrict=제한하다;enforce=시행하다;legal=법적인;confidential=기밀의;
+advertise=광고하다;promotion=판촉, 승진;consumer=소비자;customer=고객;client=의뢰인, 고객;demand=수요;supply=공급;market=시장;survey=설문 조사;launch=출시하다;brand=상표;competitor=경쟁업체;strategy=전략;target=목표;attract=끌어들이다;appeal=호소하다, 매력;feature=특징;discount=할인;coupon=할인권;bargain=싼 물건, 흥정;retail=소매;wholesale=도매;merchandise=상품;inventory=재고;stock=재고, 주식;purchase=구매하다;order=주문;sample=견본;display=진열하다;exhibit=전시하다;brochure=안내 책자;
+budget=예산;expense=비용;revenue=수익;profit=이익;loss=손실;income=소득;invoice=청구서, 송장;receipt=영수증;refund=환불;reimburse=상환하다, 변제하다;payment=지불;deposit=보증금, 예금하다;withdraw=인출하다;balance=잔액;account=계좌;loan=대출;interest=이자;mortgage=주택 담보 대출;invest=투자하다;asset=자산;debt=빚;fund=자금;audit=회계 감사;tax=세금;deduct=공제하다;estimate=견적, 추정하다;quote=견적을 내다;calculate=계산하다;afford=여유가 있다;overdue=기한이 지난;
+manufacture=제조하다;facility=시설;equipment=장비;assemble=조립하다;inspect=검사하다;quality=품질;defect=결함;capacity=수용력, 생산 능력;efficient=효율적인;productivity=생산성;operate=가동하다, 운영하다;maintain=유지하다;repair=수리하다;replace=교체하다;install=설치하다;component=부품;material=자재, 재료;warehouse=창고;shipment=선적, 배송품;deliver=배달하다;distribute=유통하다, 배포하다;supplier=공급업체;vendor=판매업체;package=소포, 포장하다;fragile=깨지기 쉬운;load=짐을 싣다;freight=화물;customs=세관;delay=지연;procedure=절차;
+itinerary=여행 일정표;reservation=예약;accommodation=숙박 시설;destination=목적지;departure=출발;arrival=도착;boarding pass=탑승권;luggage=수하물;passenger=승객;fare=요금;commute=통근하다;transportation=교통수단;vehicle=차량;detour=우회로;congestion=혼잡;available=이용 가능한;vacancy=빈 방, 공석;amenity=편의 시설;complimentary=무료의;souvenir=기념품;landmark=명소;excursion=짧은 여행;sightseeing=관광;currency=통화, 화폐;exchange=교환하다;declare=신고하다;passport=여권;aisle=통로;transit=환승, 운송;round trip=왕복 여행;book=예약하다;upgrade=등급을 올리다;
+significant=상당한, 중요한;substantial=상당한;considerable=상당한;sufficient=충분한;adequate=적절한;appropriate=적합한;relevant=관련 있는;accurate=정확한;precise=정밀한;reliable=믿을 수 있는;durable=내구성 있는;affordable=가격이 적당한;reasonable=합리적인;competitive=경쟁력 있는;innovative=혁신적인;temporary=임시의;permanent=영구적인;preliminary=예비의;mandatory=의무적인;optional=선택적인;exclusive=독점적인;extensive=광범위한;comprehensive=종합적인;subsequent=그 다음의;previous=이전의;current=현재의;frequent=빈번한;promptly=즉시;approximately=대략;consistently=일관되게;primarily=주로;eventually=결국;immediately=즉시;currently=현재;recently=최근에;
+implement=시행하다;conduct=실시하다;establish=설립하다;expand=확장하다;enhance=향상시키다;improve=개선하다;increase=증가하다;decrease=감소하다;reduce=줄이다;exceed=초과하다;achieve=달성하다;accomplish=성취하다;require=요구하다;request=요청하다;provide=제공하다;offer=제안하다, 제공하다;obtain=획득하다;acquire=인수하다, 습득하다;retain=유지하다, 보유하다;ensure=보장하다;guarantee=보증하다;indicate=나타내다;demonstrate=증명하다, 시연하다;determine=결정하다;evaluate=평가하다;assess=평가하다;anticipate=예상하다;expect=기대하다;recommend=추천하다;suggest=제안하다;encourage=장려하다;inform=알리다;respond=응답하다;inquire=문의하다;apologize=사과하다;
+renovate=보수하다, 개조하다;construct=건설하다;property=부동산, 재산;lease=임대차 계약;tenant=세입자;landlord=집주인;rent=임대료;utility=공공요금;premises=구내, 부지;entrance=입구;parking lot=주차장;appliance=가전제품;furniture=가구;warranty=품질 보증;malfunction=오작동;complaint=불만;inconvenience=불편;satisfaction=만족;feedback=의견;subscribe=구독하다;register=등록하다;enroll=등록하다;participate=참가하다;volunteer=자원하다;donate=기부하다;sponsor=후원하다;award=상;ceremony=식, 의식;banquet=연회;reception=환영회, 접수처;venue=장소;refreshments=다과;catering=출장 연회 서비스;prescription=처방전;pharmacy=약국;appointment=예약, 약속;symptom=증상;insurance=보험;forecast=예보`;
+const seen=new Set(),WORDS=[];
+for(const s of RAW.split(';')){const[e,k]=s.trim().split('=');if(e&&k&&!seen.has(e)){seen.add(e);WORDS.push({en:e,ko:k})}}
+const PER=30,DAYS=[];for(let i=0;i<WORDS.length;i+=PER)DAYS.push(WORDS.slice(i,i+PER));
+
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{const v=localStorage.getItem('td_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem('td_'+k,JSON.stringify(v))}catch(e){}};
+const OPT=['rate','reps','gap','order','scope','after'];
+const cfg=Object.assign({rate:'0.85',reps:'2',gap:'2',order:'seq',scope:'all',after:'loop'},load('cfg',{}));
+let day=Math.min(load('day',0),DAYS.length-1),pos=load('pos',0),stars=new Set(load('stars',[]));
+let playing=false,tok=0,list=[],lock=null,keep=null;
+const synth=window.speechSynthesis;
+
+function build(keepWord){
+  let l=DAYS[day].filter(w=>cfg.scope==='all'||stars.has(w.en));
+  if(cfg.order==='rnd'){l=l.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}}
+  list=l;
+  if(keepWord){const i=l.findIndex(w=>w.en===keepWord);pos=i<0?0:i}
+  if(pos>=l.length)pos=0;
+}
+function draw(showKo){
+  const w=list[pos];
+  $('days').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===day));
+  if(!w){$('en').textContent='표시한 단어 없음';$('ko').textContent='범위를 Day 전체로 바꾸세요';$('count').textContent='';$('bar').style.width='0';return}
+  $('en').textContent=w.en;$('ko').textContent=showKo===false?' ':w.ko;
+  $('count').textContent='Day '+(day+1)+' · '+(pos+1)+' / '+list.length;
+  $('bar').style.width=((pos+1)/list.length*100)+'%';
+  const on=stars.has(w.en);$('star').setAttribute('aria-pressed',on);$('star').textContent=on?'모르는 단어로 표시됨':'모르는 단어로 표시';
+  save('day',day);save('pos',pos);
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function say(text,lang,rate){
+  return new Promise(res=>{
+    if(!synth)return res();
+    const u=new SpeechSynthesisUtterance(text);keep=u;u.lang=lang;u.rate=rate;
+    const v=synth.getVoices().filter(x=>x.lang.replace('_','-').startsWith(lang.slice(0,2)));
+    const pick=v.find(x=>x.lang.replace('_','-')===lang)||v[0];if(pick)u.voice=pick;
+    let done=false;const fin=()=>{if(!done){done=true;clearTimeout(t);res()}};
+    const t=setTimeout(fin,9000);u.onend=fin;u.onerror=fin;synth.speak(u);
+  });
+}
+function step(d){
+  if(!list.length)return;
+  pos+=d;
+  if(pos<0)pos=list.length-1;
+  if(pos>=list.length){
+    pos=0;
+    if(d>0&&cfg.after==='next'&&playing){day=(day+1)%DAYS.length;build()}
+    else if(cfg.order==='rnd')build();
+  }
+}
+async function run(){
+  const my=++tok,gap=+cfg.gap*1000;
+  while(playing&&my===tok){
+    const w=list[pos];if(!w){stop();return}
+    draw(false);
+    for(let i=0;i<+cfg.reps;i++){await say(w.en,'en-US',+cfg.rate);if(my!==tok)return;await wait(i<+cfg.reps-1?700:gap);if(my!==tok)return}
+    draw(true);
+    await say(w.ko,'ko-KR',1);if(my!==tok)return;
+    await wait(900);if(my!==tok)return;
+    step(1);
+  }
+}
+async function wake(on){
+  try{
+    if(on){if(navigator.wakeLock){lock=await navigator.wakeLock.request('screen');$('wake').textContent='화면 켜짐 유지 중.'}else $('wake').textContent='이 브라우저는 화면 켜짐 유지를 지원하지 않습니다.'}
+    else if(lock){await lock.release();lock=null;$('wake').textContent=''}
+  }catch(e){$('wake').textContent='화면 켜짐 유지를 쓸 수 없어 휴대폰 화면 자동 꺼짐 시간을 늘려 두세요.'}
+}
+function start(){if(!synth||!list.length)return;playing=true;$('play').textContent='정지';synth.cancel();wake(true);run()}
+function stop(){playing=false;tok++;$('play').textContent='재생';if(synth)synth.cancel();wake(false);draw(true)}
+const toggle=()=>playing?stop():start();
+function jump(d){const was=playing;tok++;if(synth)synth.cancel();step(d);draw(true);if(was)run()}
+
+$('days').innerHTML=DAYS.map((d,i)=>'<button>Day '+(i+1)+'</button>').join('');
+$('days').onclick=e=>{const b=e.target.closest('button');if(!b)return;const was=playing;tok++;if(synth)synth.cancel();day=[...$('days').children].indexOf(b);pos=0;build();draw(true);if(was)run()};
+$('play').onclick=toggle;$('sign').onclick=toggle;
+$('prev').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);
+$('star').onclick=()=>{const w=list[pos];if(!w)return;stars.has(w.en)?stars.delete(w.en):stars.add(w.en);save('stars',[...stars]);draw(true)};
+for(const k of OPT){$(k).value=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.value;save('cfg',cfg);if(k==='order'||k==='scope'){const cur=list[pos]&&list[pos].en;build(cur);if(!playing)draw(true)}}}
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();toggle()}else if(e.code==='ArrowRight')jump(1);else if(e.code==='ArrowLeft')jump(-1)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&playing)wake(true)});
+if(!synth)$('warn').textContent='이 브라우저는 음성 읽기를 지원하지 않습니다. 크롬이나 삼성 인터넷, 사파리에서 열어 주세요.';
+else synth.getVoices();
+build();draw(true);
+try{if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
